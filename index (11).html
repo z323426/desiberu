@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>デシベル計</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.75rem; }
+
+      :root {
+        --bg: #eef3f1;
+        --card: #ffffff;
+        --ink: #16211d;
+        --ink-soft: #4c5d57;
+        --line: #d7e0dc;
+        --accent: #0b7a5f;
+        --accent-ink: #ffffff;
+        --ok: #1d9e62;
+        --mid: #e8930c;
+        --loud: #d92d20;
+        --loud-bg: #fdecea;
+        --track: #e2eae7;
+        --shadow: 0 10px 30px rgba(18, 40, 34, .10);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f1513;
+          --card: #1a2320;
+          --ink: #eef5f2;
+          --ink-soft: #a7bab3;
+          --line: #2c3a35;
+          --accent: #2fbf9a;
+          --accent-ink: #06231b;
+          --ok: #35c37d;
+          --mid: #f5a623;
+          --loud: #ff6a5e;
+          --loud-bg: #3a1713;
+          --track: #26322e;
+          --shadow: 0 10px 30px rgba(0, 0, 0, .45);
+        }
+      }
+
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+        line-height: 1.6;
+      }
+      .display-font { font-family: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", sans-serif; }
+
+      main {
+        max-width: 640px;
+        margin: 0 auto;
+        padding: 20px 16px 48px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      /* ---------- うるさいバナー ---------- */
+      .alert {
+        display: none;
+        background: var(--loud);
+        color: #fff;
+        border-radius: 18px;
+        padding: 18px 20px;
+        text-align: center;
+        box-shadow: var(--shadow);
+      }
+      .alert.show { display: block; }
+      .alert .alert-main {
+        font-size: clamp(2rem, 9vw, 3rem);
+        font-weight: 900;
+        letter-spacing: .04em;
+        line-height: 1.2;
+      }
+      .alert .alert-sub { font-size: .95rem; opacity: .92; margin-top: 2px; }
+      @media (prefers-reduced-motion: no-preference) {
+        .alert.show { animation: alert-pop .25s ease-out; }
+        @keyframes alert-pop {
+          from { transform: scale(.96); }
+          to { transform: scale(1); }
+        }
+      }
+
+      /* ---------- メーター ---------- */
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        box-shadow: var(--shadow);
+        padding: 22px 20px 20px;
+      }
+      .status-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: .9rem;
+        color: var(--ink-soft);
+        font-weight: 700;
+      }
+      .dot {
+        width: 12px; height: 12px; border-radius: 50%;
+        background: var(--ink-soft);
+        flex: none;
+      }
+      .dot.on { background: var(--ok); }
+      @media (prefers-reduced-motion: no-preference) {
+        .dot.on { animation: pulse 1.6s ease-in-out infinite; }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+      }
+      .big-db {
+        text-align: center;
+        margin: 6px 0 0;
+        line-height: 1;
+      }
+      .big-db .num {
+        font-size: clamp(5.2rem, 26vw, 8.5rem);
+        font-weight: 900;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -.01em;
+      }
+      .big-db .unit {
+        font-size: clamp(1.6rem, 7vw, 2.4rem);
+        font-weight: 900;
+        margin-left: 6px;
+        color: var(--ink-soft);
+      }
+      .level-word {
+        text-align: center;
+        font-size: clamp(1.3rem, 5.5vw, 1.7rem);
+        font-weight: 900;
+        margin-top: 4px;
+        min-height: 1.5em;
+      }
+      .level-word.ok { color: var(--ok); }
+      .level-word.mid { color: var(--mid); }
+      .level-word.loud { color: var(--loud); }
+
+      .bar-wrap { margin-top: 18px; }
+      .bar {
+        position: relative;
+        height: 26px;
+        background: var(--track);
+        border-radius: 999px;
+        overflow: visible;
+      }
+      .bar-fill {
+        height: 100%;
+        width: 0%;
+        border-radius: 999px;
+        background: var(--ok);
+        transition: width .08s linear, background-color .2s;
+      }
+      .bar-mark {
+        position: absolute;
+        top: -7px;
+        width: 4px;
+        height: 40px;
+        background: var(--ink);
+        border-radius: 2px;
+        transform: translateX(-2px);
+      }
+      .bar-mark::after {
+        content: "基準";
+        position: absolute;
+        top: -1.35em;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: .68rem;
+        font-weight: 700;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      .bar-scale {
+        display: flex;
+        justify-content: space-between;
+        font-size: .72rem;
+        color: var(--ink-soft);
+        margin-top: 6px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      canvas#graph {
+        display: block;
+        width: 100%;
+        height: 92px;
+        margin-top: 16px;
+      }
+      .graph-label {
+        font-size: .75rem;
+        color: var(--ink-soft);
+        margin-top: 4px;
+        text-align: right;
+      }
+
+      /* ---------- 操作 ---------- */
+      .btn-main {
+        width: 100%;
+        border: none;
+        border-radius: 16px;
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-family: inherit;
+        font-size: 1.25rem;
+        font-weight: 900;
+        padding: 16px;
+        cursor: pointer;
+        min-height: 60px;
+      }
+      .btn-main:active { transform: translateY(1px); }
+      .btn-main.measuring { background: var(--loud); color: #fff; }
+      .error-box {
+        display: none;
+        background: var(--loud-bg);
+        color: var(--loud);
+        border-radius: 12px;
+        padding: 12px 14px;
+        font-size: .92rem;
+        font-weight: 700;
+      }
+      .error-box.show { display: block; }
+
+      .controls { display: flex; flex-direction: column; gap: 18px; }
+      .ctl-label {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        font-weight: 700;
+        font-size: 1rem;
+      }
+      .ctl-label .val {
+        font-size: 1.35rem;
+        font-weight: 900;
+        font-variant-numeric: tabular-nums;
+      }
+      input[type="range"] {
+        width: 100%;
+        accent-color: var(--accent);
+        height: 44px;
+        cursor: pointer;
+      }
+      .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+      .chip {
+        border: 2px solid var(--line);
+        background: var(--card);
+        color: var(--ink);
+        border-radius: 999px;
+        padding: 8px 16px;
+        font-family: inherit;
+        font-size: .95rem;
+        font-weight: 700;
+        cursor: pointer;
+        min-height: 44px;
+      }
+      .chip.active {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--accent-ink);
+      }
+      .hint { font-size: .85rem; color: var(--ink-soft); margin: 0; }
+
+      /* ---------- 記録 ---------- */
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+      }
+      .stat {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 12px 8px;
+        text-align: center;
+      }
+      .stat .s-num {
+        font-size: 1.7rem;
+        font-weight: 900;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.15;
+      }
+      .stat .s-num small { font-size: .85rem; color: var(--ink-soft); font-weight: 700; }
+      .stat .s-label { font-size: .8rem; color: var(--ink-soft); font-weight: 700; }
+      .btn-reset {
+        align-self: flex-end;
+        border: 2px solid var(--line);
+        background: var(--card);
+        color: var(--ink);
+        border-radius: 10px;
+        padding: 6px 18px;
+        font-family: inherit;
+        font-weight: 700;
+        font-size: .9rem;
+        cursor: pointer;
+        min-height: 40px;
+      }
+
+      /* ---------- 目安 ---------- */
+      h2 {
+        font-size: 1.15rem;
+        font-weight: 900;
+        margin: 4px 0 10px;
+      }
+      .scale-list { list-style: none; margin: 0; padding: 0; }
+      .scale-list li {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 9px 2px;
+        border-bottom: 1px solid var(--line);
+        font-size: .95rem;
+      }
+      .scale-list li:last-child { border-bottom: none; }
+      .scale-list .db {
+        flex: none;
+        width: 74px;
+        font-weight: 900;
+        font-variant-numeric: tabular-nums;
+      }
+      .scale-list .pip {
+        flex: none;
+        width: 12px; height: 12px; border-radius: 3px;
+      }
+      .foot-note { font-size: .82rem; color: var(--ink-soft); margin: 0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <!-- うるさい警告 -->
+      <div class="alert display-font" id="alertBox" role="alert">
+        <div class="alert-main">うるさいです！</div>
+        <div class="alert-sub" id="alertSub">基準の 70 dB を超えました</div>
+      </div>
+
+      <!-- メーター -->
+      <section class="card" aria-label="デシベル計">
+        <div class="status-row">
+          <span class="dot" id="statusDot"></span>
+          <span id="statusText">とまっています</span>
+        </div>
+        <div class="big-db display-font"><span class="num" id="dbNum">--</span><span class="unit">dB</span></div>
+        <div class="level-word display-font" id="levelWord">したのボタンをおしてね</div>
+
+        <div class="bar-wrap">
+          <div class="bar">
+            <div class="bar-fill" id="barFill"></div>
+            <div class="bar-mark" id="barMark"></div>
+          </div>
+          <div class="bar-scale"><span>0</span><span>30</span><span>60</span><span>90</span><span>120</span></div>
+        </div>
+
+        <canvas id="graph" width="600" height="92" aria-hidden="true"></canvas>
+        <div class="graph-label">さいきん30秒の音の大きさ</div>
+      </section>
+
+      <!-- スタート -->
+      <div>
+        <button class="btn-main display-font" id="btnToggle" type="button">▶ マイクをオンにして はかる</button>
+        <div class="error-box" id="errorBox"></div>
+      </div>
+
+      <!-- 設定 -->
+      <section class="card controls" aria-label="設定">
+        <div>
+          <div class="ctl-label">
+            <label for="threshold">「うるさいです」と出す基準</label>
+            <span class="val"><span id="thresholdVal">70</span> dB</span>
+          </div>
+          <input type="range" id="threshold" min="40" max="100" step="1" value="70" />
+          <div class="chips" id="presetChips">
+            <button class="chip" type="button" data-db="55">55 dB（住宅地の目安）</button>
+            <button class="chip" type="button" data-db="60">60 dB</button>
+            <button class="chip active" type="button" data-db="70">70 dB</button>
+            <button class="chip" type="button" data-db="80">80 dB</button>
+          </div>
+        </div>
+        <div>
+          <div class="ctl-label">
+            <label for="calib">音量の微調整</label>
+            <span class="val"><span id="calibVal">0</span></span>
+          </div>
+          <input type="range" id="calib" min="-20" max="20" step="1" value="0" />
+          <p class="hint">数字が小さすぎる・大きすぎると感じたら、ここで合わせてください。ふつうは 0 のままで大丈夫です。</p>
+        </div>
+      </section>
+
+      <!-- 記録 -->
+      <section aria-label="記録">
+        <div class="stats">
+          <div class="stat">
+            <div class="s-num display-font"><span id="statMax">--</span><small> dB</small></div>
+            <div class="s-label">いちばん大きい音</div>
+          </div>
+          <div class="stat">
+            <div class="s-num display-font"><span id="statAvg">--</span><small> dB</small></div>
+            <div class="s-label">平均</div>
+          </div>
+          <div class="stat">
+            <div class="s-num display-font"><span id="statCount">0</span><small> 回</small></div>
+            <div class="s-label">うるさかった回数</div>
+          </div>
+        </div>
+        <div style="text-align:right; margin-top:10px;">
+          <button class="btn-reset" id="btnReset" type="button">記録をリセット</button>
+        </div>
+      </section>
+
+      <!-- 目安 -->
+      <section class="card" aria-label="音の大きさの目安">
+        <h2 class="display-font">音の大きさの目安</h2>
+        <ul class="scale-list">
+          <li><span class="pip" style="background:#3aa76d"></span><span class="db">30 dB</span><span>ささやき声・深夜の郊外</span></li>
+          <li><span class="pip" style="background:#3aa76d"></span><span class="db">40 dB</span><span>図書館・静かな住宅地</span></li>
+          <li><span class="pip" style="background:#7ab648"></span><span class="db">50 dB</span><span>普通の会話・静かな事務所</span></li>
+          <li><span class="pip" style="background:#e8930c"></span><span class="db">60 dB</span><span>うるさいと感じ始める大きさ</span></li>
+          <li><span class="pip" style="background:#e8930c"></span><span class="db">70 dB</span><span>騒がしい街頭・電話のベル</span></li>
+          <li><span class="pip" style="background:#e05a1e"></span><span class="db">80 dB</span><span>地下鉄の車内・ピアノの音</span></li>
+          <li><span class="pip" style="background:#d92d20"></span><span class="db">90 dB</span><span>カラオケ・騒がしい工場</span></li>
+          <li><span class="pip" style="background:#d92d20"></span><span class="db">100 dB</span><span>電車が通るガード下</span></li>
+        </ul>
+      </section>
+
+      <p class="foot-note">マイクの音はこのページの中だけで測っています。録音したり、どこかへ送ったりはしません。スマホやパソコンの機種によって、数字は少しずれることがあります。</p>
+    </main>
+
+    <script>
+      (function () {
+        "use strict";
+
+        var MAX_DB = 120;
+
+        var els = {
+          alert: document.getElementById("alertBox"),
+          alertSub: document.getElementById("alertSub"),
+          dot: document.getElementById("statusDot"),
+          statusText: document.getElementById("statusText"),
+          dbNum: document.getElementById("dbNum"),
+          levelWord: document.getElementById("levelWord"),
+          barFill: document.getElementById("barFill"),
+          barMark: document.getElementById("barMark"),
+          graph: document.getElementById("graph"),
+          btn: document.getElementById("btnToggle"),
+          error: document.getElementById("errorBox"),
+          threshold: document.getElementById("threshold"),
+          thresholdVal: document.getElementById("thresholdVal"),
+          calib: document.getElementById("calib"),
+          calibVal: document.getElementById("calibVal"),
+          chips: document.getElementById("presetChips"),
+          statMax: document.getElementById("statMax"),
+          statAvg: document.getElementById("statAvg"),
+          statCount: document.getElementById("statCount"),
+          btnReset: document.getElementById("btnReset")
+        };
+
+        var state = {
+          measuring: false,
+          audioCtx: null,
+          analyser: null,
+          stream: null,
+          rafId: null,
+          buf: null,
+          displayDb: 0,
+          threshold: 70,
+          calib: 0,
+          max: null,
+          sum: 0,
+          samples: 0,
+          loudCount: 0,
+          isLoud: false,
+          quietSince: 0,
+          history: [],
+          lastHistPush: 0
+        };
+
+        function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+
+        function levelOf(db) {
+          if (db >= state.threshold) return "loud";
+          if (db >= state.threshold - 15) return "mid";
+          return "ok";
+        }
+        function levelText(db) {
+          if (db >= state.threshold) return "うるさいです！";
+          if (db >= state.threshold - 15) return "ちょっと大きい音";
+          if (db >= 45) return "ふつうの大きさ";
+          return "しずかです";
+        }
+        function levelColor(db) {
+          var lv = levelOf(db);
+          if (lv === "loud") return getCss("--loud");
+          if (lv === "mid") return getCss("--mid");
+          return getCss("--ok");
+        }
+        function getCss(name) {
+          return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+        }
+
+        /* ---------- 設定 ---------- */
+        function syncThresholdUI() {
+          els.thresholdVal.textContent = state.threshold;
+          els.barMark.style.left = (state.threshold / MAX_DB * 100) + "%";
+          els.alertSub.textContent = "基準の " + state.threshold + " dB を超えました";
+          var chips = els.chips.querySelectorAll(".chip");
+          for (var i = 0; i < chips.length; i++) {
+            chips[i].classList.toggle("active", Number(chips[i].getAttribute("data-db")) === state.threshold);
+          }
+        }
+        els.threshold.addEventListener("input", function () {
+          state.threshold = Number(els.threshold.value);
+          syncThresholdUI();
+        });
+        els.chips.addEventListener("click", function (e) {
+          var t = e.target;
+          while (t && !t.classList.contains("chip")) t = t.parentElement;
+          if (!t) return;
+          state.threshold = Number(t.getAttribute("data-db"));
+          els.threshold.value = state.threshold;
+          syncThresholdUI();
+        });
+        els.calib.addEventListener("input", function () {
+          state.calib = Number(els.calib.value);
+          els.calibVal.textContent = (state.calib > 0 ? "+" : "") + state.calib;
+        });
+
+        /* ---------- 記録 ---------- */
+        function resetStats() {
+          state.max = null;
+          state.sum = 0;
+          state.samples = 0;
+          state.loudCount = 0;
+          state.isLoud = false;
+          els.statMax.textContent = "--";
+          els.statAvg.textContent = "--";
+          els.statCount.textContent = "0";
+          els.alert.classList.remove("show");
+        }
+        els.btnReset.addEventListener("click", resetStats);
+
+        /* ---------- グラフ ---------- */
+        function drawGraph() {
+          var canvas = els.graph;
+          var dpr = window.devicePixelRatio || 1;
+          var w = canvas.clientWidth, h = canvas.clientHeight;
+          if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+            canvas.width = Math.round(w * dpr);
+            canvas.height = Math.round(h * dpr);
+          }
+          var ctx = canvas.getContext("2d");
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, w, h);
+
+          var inkSoft = getCss("--ink-soft");
+          var line = getCss("--line");
+
+          // 基準線
+          var ty = h - (state.threshold / MAX_DB) * h;
+          ctx.strokeStyle = getCss("--loud");
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(0, ty);
+          ctx.lineTo(w, ty);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // グリッド
+          ctx.strokeStyle = line;
+          ctx.lineWidth = 1;
+          [30, 60, 90].forEach(function (db) {
+            var y = h - (db / MAX_DB) * h;
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(w, y);
+            ctx.stroke();
+          });
+
+          var hist = state.history;
+          if (hist.length < 2) return;
+          ctx.beginPath();
+          for (var i = 0; i < hist.length; i++) {
+            var x = (i / 299) * w;
+            var y = h - (clamp(hist[i], 0, MAX_DB) / MAX_DB) * h;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = getCss("--accent");
+          ctx.lineWidth = 2;
+          ctx.lineJoin = "round";
+          ctx.stroke();
+
+          // 塗り
+          ctx.lineTo(((hist.length - 1) / 299) * w, h);
+          ctx.lineTo(0, h);
+          ctx.closePath();
+          ctx.fillStyle = getCss("--accent");
+          ctx.globalAlpha = 0.12;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          void inkSoft;
+        }
+
+        /* ---------- 計測ループ ---------- */
+        function tick(now) {
+          if (!state.measuring) return;
+          var analyser = state.analyser;
+          analyser.getFloatTimeDomainData(state.buf);
+          var sumSq = 0;
+          for (var i = 0; i < state.buf.length; i++) {
+            var v = state.buf[i];
+            sumSq += v * v;
+          }
+          var rms = Math.sqrt(sumSq / state.buf.length);
+          var raw = rms > 0.00001 ? 20 * Math.log(rms) / Math.LN10 + 100 + state.calib : 0;
+          raw = clamp(raw, 0, MAX_DB);
+
+          // 表示はなめらかに（上がるとき速く、下がるときゆっくり）
+          if (raw > state.displayDb) state.displayDb += (raw - state.displayDb) * 0.55;
+          else state.displayDb += (raw - state.displayDb) * 0.18;
+          var db = state.displayDb;
+
+          els.dbNum.textContent = Math.round(db);
+          els.dbNum.style.color = levelColor(db);
+          var word = levelText(db);
+          if (els.levelWord.textContent !== word) els.levelWord.textContent = word;
+          els.levelWord.className = "level-word display-font " + levelOf(db);
+          els.barFill.style.width = (db / MAX_DB * 100) + "%";
+          els.barFill.style.backgroundColor = levelColor(db);
+
+          // 記録
+          if (state.max === null || db > state.max) {
+            state.max = db;
+            els.statMax.textContent = Math.round(state.max);
+          }
+          state.sum += db;
+          state.samples++;
+          els.statAvg.textContent = Math.round(state.sum / state.samples);
+
+          // うるさい判定（基準を下回って1秒たつまで継続）
+          if (db >= state.threshold) {
+            state.quietSince = 0;
+            if (!state.isLoud) {
+              state.isLoud = true;
+              state.loudCount++;
+              els.statCount.textContent = state.loudCount;
+              els.alert.classList.add("show");
+              if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
+            }
+          } else if (state.isLoud) {
+            if (!state.quietSince) state.quietSince = now;
+            if (now - state.quietSince > 1000) {
+              state.isLoud = false;
+              state.quietSince = 0;
+              els.alert.classList.remove("show");
+            }
+          }
+
+          // グラフ用に約0.1秒ごとに記録（最大300点＝30秒）
+          if (now - state.lastHistPush > 100) {
+            state.lastHistPush = now;
+            state.history.push(db);
+            if (state.history.length > 300) state.history.shift();
+            drawGraph();
+          }
+
+          state.rafId = requestAnimationFrame(tick);
+        }
+
+        /* ---------- 開始 / 停止 ---------- */
+        function showError(msg) {
+          els.error.textContent = msg;
+          els.error.classList.add("show");
+        }
+        function hideError() { els.error.classList.remove("show"); }
+
+        function start() {
+          hideError();
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showError("このブラウザではマイクが使えません。別のブラウザで開いてみてください。");
+            return;
+          }
+          navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+          }).then(function (stream) {
+            state.stream = stream;
+            var AC = window.AudioContext || window.webkitAudioContext;
+            state.audioCtx = new AC();
+            if (state.audioCtx.state === "suspended") state.audioCtx.resume();
+            var src = state.audioCtx.createMediaStreamSource(stream);
+            state.analyser = state.audioCtx.createAnalyser();
+            state.analyser.fftSize = 2048;
+            state.buf = new Float32Array(state.analyser.fftSize);
+            src.connect(state.analyser);
+
+            state.measuring = true;
+            state.displayDb = 0;
+            els.btn.textContent = "■ とめる";
+            els.btn.classList.add("measuring");
+            els.dot.classList.add("on");
+            els.statusText.textContent = "はかっています";
+            state.rafId = requestAnimationFrame(tick);
+          }).catch(function () {
+            showError("マイクが使えませんでした。ブラウザのマイク許可を確認してください。");
+          });
+        }
+
+        function stop() {
+          state.measuring = false;
+          if (state.rafId) cancelAnimationFrame(state.rafId);
+          if (state.stream) {
+            state.stream.getTracks().forEach(function (t) { t.stop(); });
+            state.stream = null;
+          }
+          if (state.audioCtx) {
+            state.audioCtx.close();
+            state.audioCtx = null;
+          }
+          els.btn.textContent = "▶ マイクをオンにして はかる";
+          els.btn.classList.remove("measuring");
+          els.dot.classList.remove("on");
+          els.statusText.textContent = "とまっています";
+          els.dbNum.textContent = "--";
+          els.dbNum.style.color = "";
+          els.levelWord.textContent = "したのボタンをおしてね";
+          els.levelWord.className = "level-word display-font";
+          els.barFill.style.width = "0%";
+          els.alert.classList.remove("show");
+          state.isLoud = false;
+        }
+
+        els.btn.addEventListener("click", function () {
+          if (state.measuring) stop(); else start();
+        });
+
+        window.addEventListener("resize", drawGraph);
+
+        syncThresholdUI();
+        drawGraph();
+      })();
+    </script>
+  </body>
+</html>
